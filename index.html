@@ -1240,14 +1240,14 @@ function jobHTML(e, rep, line, day, ro){
     ${!isCorr(r) ? `<div class="gfam${isFluid(e, r) ? " gfluid" : ""}">${esc(famLabelE(e, r))}</div>` : ""}
     <div class="jvi"><span class="gfmt">${esc(formatLenCell(r) || "formato non indicato")}</span> ${codeHTML(e, "gcode")}${e.cont ? ` <span class="gidem">idem</span>` : ""}</div>
     ${e.lav ? `<div class="glav">${esc(e.lav)}</div>` : ""}
-    ${e.custom ? `<div class="tag fc">fuori catalogo</div>` : r[7] === 1 ? `<div class="tag">aggiunto in anagrafica</div>` : ""}
+    ${e.custom ? `<div class="tag fc">fuori catalogo</div>` : ""}
     ${(e.qty||e.note) ? `<div class="gq">${esc(e.qty)}${e.qty&&e.note?" ":""}${e.note?`<i>${esc(e.note)}</i>`:""}</div>` : ""}
   </button>`;
   }
   return `<button class="job ${e.cont?"cont":""} ${r && e.art?"":"miss"}" style="--stripe:${stripeFor(r)}" data-id="${esc(e.id)}" data-line="${line}" data-day="${day}" ${drag}>
     <div class="c">${r && famNum(r[2]) ? `<span class="fn" title="Cod. ${famNum(r[2])}">${famNum(r[2])}</span>` : ""}${esc(e.art || "Codice da inserire")}</div>
     <div class="s">${r ? esc(cellSpec(r)) : "Codice non in anagrafica"}</div>
-    ${e.custom ? `<div class="tag fc">fuori catalogo</div>` : r && r[7] === 1 ? `<div class="tag">aggiunto in anagrafica</div>` : ""}${e.cont ? `<div class="tag">continua</div>` : ""}
+    ${e.custom ? `<div class="tag fc">fuori catalogo</div>` : ""}${e.cont ? `<div class="tag">continua</div>` : ""}
     ${(e.qty||e.note) ? `<div class="q">${esc(e.qty)}${e.qty&&e.note?" ":""}${e.note?`<i>${esc(e.note)}</i>`:""}</div>` : ""}
   </button>`;
 }
@@ -2589,7 +2589,7 @@ function drawEditor(){
     <div class="df">
       ${existing ? `<button class="danger" id="del">Elimina</button>` : ""}
       ${!isBl && ED.id && ED.tab !== "nota" ? `<button class="ghost" id="toback" title="Lo toglie dal programma e lo rimette nell’elenco da produrre, per riprogrammarlo">Rimetti in produzione</button>` : ""}
-      ${!isBl && ED.id && ED.day < nDays()-1 ? `<button class="ghost" id="cont">Continua il giorno dopo</button>` : ""}
+      ${!isBl && ED.id ? `<button class="ghost" id="cont" ${ED.day >= nDays()-1 ? `title="Lo aggiunge al lunedì della settimana successiva"` : ""}>Continua il giorno dopo${ED.day >= nDays()-1 ? " (lunedì)" : ""}</button>` : ""}
       <span class="grow"></span>
       ${!isBl && ED.tab==="prod" ? `<button class="ghost" id="saveadd" ${canSave?"":"disabled"}>Salva e aggiungi altro formato</button>` : ""}
       <button class="primary" id="save" ${canSave?"":"disabled"}>Salva</button>
@@ -2648,8 +2648,19 @@ function bindEditor(){
   };
   if ($("cont")) $("cont").onclick = () => { snap();
     grab(); const e = cellList(ED.line, ED.day).find(x => x.id === ED.id);
-    cellList(ED.line, ED.day+1).push({ ...clone(e), id:uid(), cont:true, qty:"", note:"" });
-    dlg.close(); commit("Continua anche " + GIORNI[ED.day+1].toLowerCase());
+    const copy = { ...clone(e), id:uid(), cont:true, qty:"", note:"" };
+    if (ED.day < nDays()-1){
+      cellList(ED.line, ED.day+1).push(copy);
+      dlg.close(); commit("Continua anche " + GIORNI[ED.day+1].toLowerCase());
+      return;
+    }
+    // ultimo giorno della settimana: continua il lunedì della settimana successiva
+    const nk = keyOf(addDays(fromKey(UI.wk), 7));
+    let nw;
+    try { nw = weekObj(nk, true); }
+    catch(err){ UNDO.pop(); toast("Sto caricando la settimana successiva: riprova tra un attimo"); return; }
+    nw.draft[UI.rep][ED.line][0].push(copy);
+    dlg.close(); commit("Continua lunedì " + addDays(fromKey(UI.wk), 7).getDate() + " (settimana successiva)");
   };
 }
 function saveEditor(again){
